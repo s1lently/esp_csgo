@@ -22,13 +22,13 @@ WNDPROC g_original_proc = nullptr;
 
 UINT g_count = 0;
 
-// Ìí¼Ó²Ëµ¥ÏÔÊ¾×´Ì¬
+// ï¿½ï¿½ï¿½Ó²Ëµï¿½ï¿½ï¿½Ê¾×´Ì¬
 bool g_show_menu = false;
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 LRESULT CALLBACK self_proc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-	// ¼ì²âINSERT¼üÇÐ»»²Ëµ¥
+	// ï¿½ï¿½ï¿½INSERTï¿½ï¿½ï¿½Ð»ï¿½ï¿½Ëµï¿½
 	if (uMsg == WM_KEYDOWN && wParam == VK_INSERT) {
 		g_show_menu = !g_show_menu;
 		return true;
@@ -46,7 +46,7 @@ LRESULT CALLBACK self_proc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		}
 	}
 
-	// Ö»ÓÐÔÚÏÔÊ¾²Ëµ¥Ê±²ÅÈÃImGui´¦ÀíÊäÈë
+	// Ö»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ê¾ï¿½Ëµï¿½Ê±ï¿½ï¿½ï¿½ï¿½ImGuiï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 	if (g_show_menu && ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam)) {
 		return true;
 	}
@@ -61,9 +61,9 @@ void initialize_imgui(IDirect3DDevice9* d3d9device) {
 	io.IniFilename = nullptr;
 	io.LogFilename = nullptr;
 	
-	// ÅäÖÃÊó±êÊäÈë
-	io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;  // ²»ÈÃImGui¸Ä±äÏµÍ³¹â±ê
-	io.MouseDrawCursor = false;  // ³õÊ¼²»»æÖÆ¹â±ê
+	// ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+	io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;  // ï¿½ï¿½ï¿½ï¿½ImGuiï¿½Ä±ï¿½ÏµÍ³ï¿½ï¿½ï¿½
+	io.MouseDrawCursor = false;  // ï¿½ï¿½Ê¼ï¿½ï¿½ï¿½ï¿½ï¿½Æ¹ï¿½ï¿½
 	
 	ImGui::StyleColorsDark();
 	ImGui_ImplWin32_Init(g_game_hwnd);
@@ -96,7 +96,7 @@ HRESULT __stdcall self_EndScene(IDirect3DDevice9* d3d9device) {
 	HRESULT result = d3d9device->EndScene();
 	g_EndScene_hook->modify_address();
 
-	// Ö»ÓÐÔÚÏÔÊ¾²Ëµ¥Ê±²ÅäÖÈ¾ImGui
+	// Ö»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ê¾ï¿½Ëµï¿½Ê±ï¿½ï¿½ï¿½ï¿½È¾ImGui
 	if (g_show_menu) {
 		ImGui_ImplDX9_NewFrame();
 		ImGui_ImplWin32_NewFrame();
@@ -117,9 +117,6 @@ HRESULT __stdcall self_EndScene(IDirect3DDevice9* d3d9device) {
 
 unsigned int __stdcall initialize_d3d9(void* data)
 {
-	//AllocConsole();
-	//SetConsoleTitleA("test");
-	//freopen("CON", "w", stdout);
 	g_d3d9 = Direct3DCreate9(D3D_SDK_VERSION);
 	check_error(g_d3d9,"d3d9 failed");
 	memset(&g_pst,0, sizeof(g_pst));
