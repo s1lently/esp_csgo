@@ -1,147 +1,158 @@
 #pragma once
-#include <d3d9.h>
-#include "help.hpp"
+#include <d3d11.h>
+#include <dxgi.h>
 #include "hook.hpp"
-#include <stdio.h>
 #include "imgui/imgui.h"
-#include "imgui/imgui_impl_dx9.h"
+#include "imgui/imgui_impl_dx11.h"
 #include "imgui/imgui_impl_win32.h"
-#pragma comment(lib, "d3d9.lib")
 
+#pragma comment(lib, "d3d11.lib")
+#pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "d3dcompiler.lib")
 
-IDirect3D9* g_d3d9 = nullptr;
-IDirect3DDevice9* g_d3d9device = nullptr;
-D3DPRESENT_PARAMETERS g_pst;
+ID3D11Device* g_d3d = nullptr;
+ID3D11DeviceContext* g_ctx = nullptr;
+ID3D11RenderTargetView* g_rtv = nullptr;
+vmt_hook* g_dxgi_hook = nullptr;
+x64_detour* g_present = nullptr; 
+x64_detour* g_resize = nullptr; 
+HWND g_hwnd = nullptr;
+WNDPROC g_wndproc = nullptr;
+bool g_menu = false;
+bool g_init = false;
 
-inline_hook* g_Reset_hook = nullptr;
-inline_hook* g_EndScene_hook = nullptr;
+typedef HRESULT(__stdcall* Present_t)(IDXGISwapChain*, UINT, UINT);
+Present_t oPresent;
+typedef HRESULT(__stdcall* Resize_t)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
+Resize_t oResize;
 
-HWND g_game_hwnd = FindWindowW(nullptr, L"Counter-Strike: Global Offensive - Direct3D 9");
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
-WNDPROC g_original_proc = nullptr;
+inline void RenderMenu() {
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse;
 
-UINT g_count = 0;
-
-// 添加菜单显示状态
-bool g_show_menu = false;
-
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
-LRESULT CALLBACK self_proc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
-{
-	// 检测INSERT键切换菜单
-	if (uMsg == WM_KEYDOWN && wParam == VK_INSERT) {
-		g_show_menu = !g_show_menu;
-		return true;
-	}
-
-	if (uMsg == WM_DESTROY) {
-		static bool cleaned = false;
-		if (!cleaned) {
-			cleaned = true;
-			ImGui_ImplDX9_Shutdown();
-			ImGui_ImplWin32_Shutdown();
-			ImGui::DestroyContext();
-			delete g_Reset_hook;
-			delete g_EndScene_hook;
-		}
-	}
-
-	// 只有在显示菜单时才让ImGui处理输入
-	if (g_show_menu && ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam)) {
-		return true;
-	}
-
-	return CallWindowProcW(g_original_proc, hWnd, uMsg, wParam, lParam);
+    if (ImGui::Begin("ESP Menu", nullptr, flags)) {
+        ImGui::TextUnformatted("Press INSERT to toggle menu");
+        ImGui::Separator();
+        ImGui::TextUnformatted("ESP features coming soon...");
+    }
+    ImGui::End();
 }
 
-void initialize_imgui(IDirect3DDevice9* d3d9device) {
-	IMGUI_CHECKVERSION();
-	ImGui::CreateContext();
-	ImGuiIO& io = ImGui::GetIO(); (void)io;
-	io.IniFilename = nullptr;
-	io.LogFilename = nullptr;
-	
-	// 配置鼠标输入
-	io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;  // 不让ImGui改变系统光标
-	io.MouseDrawCursor = false;  // 初始不绘制光标
-	
-	ImGui::StyleColorsDark();
-	ImGui_ImplWin32_Init(g_game_hwnd);
-	ImGui_ImplDX9_Init(d3d9device);
-
+LRESULT CALLBACK self_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    if (m == WM_KEYDOWN && wp == VK_INSERT) {
+        g_menu = !g_menu;
+        return 0;
+    }
+    if (g_menu && ImGui_ImplWin32_WndProcHandler(w, m, wp, lp)) return true;
+    return CallWindowProcW(g_wndproc, w, m, wp, lp);
 }
 
-HRESULT __stdcall self_Reset(IDirect3DDevice9* d3d9device,D3DPRESENT_PARAMETERS* pPresentationParameters) {
-
-	g_Reset_hook->restore_address();
-	ImGui_ImplDX9_InvalidateDeviceObjects();
-	HRESULT result = d3d9device->Reset(pPresentationParameters);
-	ImGui_ImplDX9_CreateDeviceObjects();
-	g_Reset_hook->modify_address();
-
-	return result;
-}
-
-HRESULT __stdcall self_EndScene(IDirect3DDevice9* d3d9device) {
-	static bool fisrt_call = true;
-	if (fisrt_call) {
-		fisrt_call = false;
-		initialize_imgui(d3d9device);
-		g_original_proc = (WNDPROC)SetWindowLongA(g_game_hwnd, GWL_WNDPROC, (LONG)self_proc);
+HRESULT __stdcall self_resize(IDXGISwapChain* sc, UINT c, UINT w, UINT h, DXGI_FORMAT f, UINT fl) {
+	if (g_rtv) { g_rtv->Release(); g_rtv = nullptr; }
+	HRESULT hr = oResize(sc, c, w, h, f, fl);
+    ID3D11Texture2D* buf;
+	if (SUCCEEDED(hr) && SUCCEEDED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&buf))) {
+        g_d3d->CreateRenderTargetView(buf, NULL, &g_rtv);
+        buf->Release();
+        ImGui_ImplDX11_CreateDeviceObjects();
 	}
-
-
-
-	g_EndScene_hook->restore_address();
-	HRESULT result = d3d9device->EndScene();
-	g_EndScene_hook->modify_address();
-
-	// 只有在显示菜单时才渲染ImGui
-	if (g_show_menu) {
-		ImGui_ImplDX9_NewFrame();
-		ImGui_ImplWin32_NewFrame();
-		ImGui::NewFrame();
-
-		ImGui::Begin("ESP Menu");
-		ImGui::Text("Press INSERT to toggle menu");
-		ImGui::Separator();
-		ImGui::Text("ESP features coming soon...");
-		ImGui::End();
-
-		ImGui::Render();
-		ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
-	}
-
-	return result;
+    return hr;
 }
 
-unsigned int __stdcall initialize_d3d9(void* data)
-{
-	//AllocConsole();
-	//SetConsoleTitleA("test");
-	//freopen("CON", "w", stdout);
-	g_d3d9 = Direct3DCreate9(D3D_SDK_VERSION);
-	check_error(g_d3d9,"d3d9 failed");
-	memset(&g_pst,0, sizeof(g_pst));
-	g_pst.Windowed = TRUE;
-	g_pst.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	g_pst.BackBufferFormat = D3DFMT_UNKNOWN;
-	HRESULT result = g_d3d9->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_game_hwnd,
-		D3DCREATE_SOFTWARE_VERTEXPROCESSING, &g_pst, &g_d3d9device);
-	check_error(result== 0, "createdevice failed");
+HRESULT __stdcall self_present(IDXGISwapChain* sc, UINT sync, UINT flags) {
+    if (!g_init) {
+        if (FAILED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&g_d3d))) return oPresent(sc, sync, flags);
+        g_d3d->GetImmediateContext(&g_ctx);
+        ID3D11Texture2D* buf;
+        sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&buf);
+        g_d3d->CreateRenderTargetView(buf, nullptr, &g_rtv);
+        buf->Release();
+        DXGI_SWAP_CHAIN_DESC sd; sc->GetDesc(&sd);
+        g_hwnd = sd.OutputWindow;
+        
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.LogFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+        ImGui::StyleColorsDark();
+        ImGui_ImplWin32_Init(g_hwnd);
+        ImGui_ImplDX11_Init(g_d3d, g_ctx);
+        g_wndproc = (WNDPROC)SetWindowLongPtr(g_hwnd, GWLP_WNDPROC, (LONG_PTR)self_proc);
+        g_init = true;
+    }
 
-	int* d3d9table = (int*)*(int*)g_d3d9;
-	int* d3d9devicetable = (int*)*(int*)g_d3d9device;
+    if (g_rtv) {
+        ImGui_ImplDX11_NewFrame();
+        ImGui_ImplWin32_NewFrame();
 
-	g_Reset_hook = new inline_hook(d3d9devicetable[16], (int)self_Reset);
-	g_Reset_hook->modify_address();
-	g_EndScene_hook = new inline_hook(d3d9devicetable[42], (int)self_EndScene);
-	g_EndScene_hook->modify_address();
-	return 0;
+        ImGuiIO& io = ImGui::GetIO();
+        ID3D11Resource* res;
+        g_rtv->GetResource(&res);
+        if (res) {
+            D3D11_TEXTURE2D_DESC d; ((ID3D11Texture2D*)res)->GetDesc(&d); res->Release();
+            RECT cr; GetClientRect(g_hwnd, &cr);
+            float cw = (float)(cr.right - cr.left), ch = (float)(cr.bottom - cr.top);
+
+            if (cw > 0 && ch > 0) {
+                io.DisplaySize = ImVec2((float)d.Width, (float)d.Height);
+                float sx = d.Width / cw, sy = d.Height / ch;
+                if (sx != 1.0f || sy != 1.0f) {
+                    POINT pt;
+                    if (GetCursorPos(&pt) && ScreenToClient(g_hwnd, &pt))
+                        io.AddMousePosEvent(pt.x * sx, pt.y * sy);
+                }
+            }
+        }
+
+        ImGui::NewFrame();
+        if (g_menu) {
+            RenderMenu();
+        }
+
+        ImGui::Render();
+        g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
+        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    }
+    return oPresent(sc, sync, flags);
 }
 
-void un_load()
-{
-	g_Reset_hook->restore_address();
-	g_EndScene_hook->restore_address();
+void* resolve_e9(void* addr) {
+    if (!addr) return nullptr;
+    unsigned char* b = (unsigned char*)addr;
+    while (b[0] == 0xE9) {
+        addr = (void*)((uintptr_t)addr + 5 + *(int32_t*)(b + 1));
+        b = (unsigned char*)addr;
+    }
+    return addr;
+}
+
+unsigned __stdcall initialize_dx11(void*) {
+    Sleep(3000);
+    WNDCLASSEX wc = { sizeof(WNDCLASSEX), CS_CLASSDC, DefWindowProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"D", nullptr };
+    RegisterClassEx(&wc);
+    HWND hwnd = CreateWindow(wc.lpszClassName, L"D", WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, nullptr, nullptr, wc.hInstance, nullptr);
+
+    HRESULT hr;
+    IDXGISwapChain* sc = nullptr; ID3D11Device* dev = nullptr; ID3D11DeviceContext* ctx = nullptr;
+    D3D_FEATURE_LEVEL fl;
+    DXGI_SWAP_CHAIN_DESC sd{ 0 };
+    sd.BufferCount = 1; sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sd.OutputWindow = hwnd; sd.SampleDesc.Count = 1; sd.Windowed = TRUE; sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+
+    if (SUCCEEDED(D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &sd, &sc, &dev, &fl, &ctx))) {
+        g_dxgi_hook = new vmt_hook(sc);
+        g_present = new x64_detour();
+        if (g_present->hook(resolve_e9(g_dxgi_hook->get_original<void*>(8)), self_present))
+            oPresent = g_present->get_original<Present_t>();
+        
+        g_resize = new x64_detour();
+        if (g_resize->hook(resolve_e9(g_dxgi_hook->get_original<void*>(13)), self_resize))
+            oResize = g_resize->get_original<Resize_t>();
+
+        dev->Release(); ctx->Release(); sc->Release();
+    }
+    DestroyWindow(hwnd); UnregisterClass(wc.lpszClassName, wc.hInstance);
+    return 0;
 }

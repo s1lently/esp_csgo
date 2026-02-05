@@ -1,6 +1,6 @@
-# ESP CS:GO
+# ESP CS2
 
-A simple ESP (Extra Sensory Perception) cheat for Counter-Strike: Global Offensive.
+A simple ESP (Extra Sensory Perception) overlay for Counter-Strike 2.
 
 ## Code Skeleton
 

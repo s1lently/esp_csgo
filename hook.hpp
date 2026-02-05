@@ -1,46 +1,69 @@
 #pragma once
 #include <windows.h>
+#include <cstdint>
 
-constexpr int byte_length = 5;
-
-class inline_hook
-{
-private:
-	using uchar = unsigned char;
-	using dword = DWORD;
-	uchar m_original_byte[byte_length];
-	uchar m_self_byte[byte_length];
-
-	int m_original_address;
-	int m_self_address;
-
-	dword modify_memory_attributes(int address, dword attributes = PAGE_EXECUTE_READWRITE)
-	{
-		dword old_attributes;
-		VirtualProtect(reinterpret_cast<void*>(address),byte_length,attributes,&old_attributes);
-		return old_attributes;
-	}
+// Minimal VMT Hook
+class vmt_hook {
+    uintptr_t* table;
+    uintptr_t* original;
+    uintptr_t* clone;
+    size_t count = 0;
 public:
-	inline_hook(int original_address, int self_address) :m_original_address(original_address), m_self_address(self_address) {
-		m_self_byte[0] = '\xe9';
-		int offset = self_address - (original_address + byte_length);
-		memcpy(&m_self_byte[1],&offset,byte_length-1);
-		dword attributes = modify_memory_attributes(original_address);
-		memcpy(m_original_byte, reinterpret_cast<void*>(original_address),byte_length);
-		modify_memory_attributes(original_address, attributes);
-	}
+    vmt_hook(void* instance) {
+        table = *reinterpret_cast<uintptr_t**>(instance);
+        while (reinterpret_cast<uintptr_t*>(table)[count]) count++;
+        original = table;
+        clone = new uintptr_t[count];
+        memcpy(clone, table, sizeof(uintptr_t) * count);
+        *reinterpret_cast<uintptr_t**>(instance) = clone;
+    }
+    ~vmt_hook() {
+        if (table && original) *reinterpret_cast<uintptr_t**>(table) = original;
+        delete[] clone;
+    }
+    template<typename T> T get_original(int index) { return reinterpret_cast<T>(original[index]); }
+    void hook(int index, void* func) { clone[index] = (uintptr_t)func; }
+    void unhook(int index) { clone[index] = original[index]; }
+};
 
-	void modify_address()
-	{
-		dword attributes = modify_memory_attributes(m_original_address);
-		memcpy(reinterpret_cast<void*>(m_original_address), m_self_byte, byte_length);
-		modify_memory_attributes(m_original_address, attributes);
-	}
+// Minimal x64 Detour (No LDE, assumes adequate length)
+class x64_detour {
+    void* target = nullptr;
+    void* trampoline = nullptr;
+    unsigned char original_bytes[14];
+    bool hooked = false;
+public:
+    ~x64_detour() { unhook(); if (trampoline) VirtualFree(trampoline, 0, MEM_RELEASE); }
+    template <typename T> T get_original() { return reinterpret_cast<T>(trampoline); }
 
-	void restore_address()
-	{
-		dword attributes = modify_memory_attributes(m_original_address);
-		memcpy(reinterpret_cast<void*>(m_original_address), m_original_byte, byte_length);
-		modify_memory_attributes(m_original_address, attributes);
-	}
+    bool hook(void* src, void* dst) {
+        if (hooked) return false;
+        target = src;
+        trampoline = VirtualAlloc(0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+        if (!trampoline) return false;
+
+        DWORD old;
+        VirtualProtect(target, 14, PAGE_EXECUTE_READWRITE, &old);
+        memcpy(original_bytes, target, 14);
+        
+        memcpy(trampoline, original_bytes, 14);
+        uint8_t jmp[] = { 0xFF, 0x25, 0x00, 0x00, 0x00, 0x00 };
+        memcpy((uint8_t*)trampoline + 14, jmp, 6);
+        *(uintptr_t*)((uint8_t*)trampoline + 20) = (uintptr_t)target + 14;
+
+        memcpy(target, jmp, 6);
+        *(uintptr_t*)((uint8_t*)target + 6) = (uintptr_t)dst;
+        
+        VirtualProtect(target, 14, old, &old);
+        return hooked = true;
+    }
+
+    void unhook() {
+        if (!hooked) return;
+        DWORD old;
+        VirtualProtect(target, 14, PAGE_EXECUTE_READWRITE, &old);
+        memcpy(target, original_bytes, 14);
+        VirtualProtect(target, 14, old, &old);
+        hooked = false;
+    }
 };

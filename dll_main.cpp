@@ -1,10 +1,10 @@
 #include "docheat.hpp"
 #include <process.h>
 
-
-int __stdcall DllMain(void* _DllHandle, unsigned long _Reason, void* _Reserved)
-{
-	if (_Reason == DLL_PROCESS_ATTACH) _beginthreadex(nullptr, 0, initialize_d3d9, nullptr, 0, nullptr);
-	if (_Reason == DLL_PROCESS_DETACH) un_load();
-	return 1;
+int __stdcall DllMain(void* h, unsigned long r, void*) {
+    if (r == 1) {
+        AllocConsole();
+        _beginthreadex(0, 0, initialize_dx11, 0, 0, 0);
+    }
+    return 1;
 }
