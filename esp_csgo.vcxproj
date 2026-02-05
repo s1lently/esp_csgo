@@ -45,7 +45,7 @@
     <VCProjectVersion>17.0</VCProjectVersion>
     <Keyword>Win32Proj</Keyword>
     <ProjectGuid>{ace2c5b7-fe23-47d8-80cf-498844e69950}</ProjectGuid>
-    <RootNamespace>hooktrail</RootNamespace>
+    <RootNamespace>esp_csgo</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
     <ProjectName>esp_csgo</ProjectName>
   </PropertyGroup>

@@ -6,6 +6,7 @@
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_dx9.h"
 #include "imgui/imgui_impl_win32.h"
+#include "esp_core.hpp"
 #pragma comment(lib, "d3d9.lib")
 
 
@@ -22,13 +23,13 @@ WNDPROC g_original_proc = nullptr;
 
 UINT g_count = 0;
 
-// ���Ӳ˵���ʾ״̬
+// Menu display state / 菜单显示状态
 bool g_show_menu = false;
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 LRESULT CALLBACK self_proc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-	// ���INSERT���л��˵�
+	// Toggle menu with INSERT key
 	if (uMsg == WM_KEYDOWN && wParam == VK_INSERT) {
 		g_show_menu = !g_show_menu;
 		return true;
@@ -46,7 +47,7 @@ LRESULT CALLBACK self_proc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		}
 	}
 
-	// ֻ������ʾ�˵�ʱ����ImGui��������
+	// Only handle ImGui input when menu is shown
 	if (g_show_menu && ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam)) {
 		return true;
 	}
@@ -61,9 +62,9 @@ void initialize_imgui(IDirect3DDevice9* d3d9device) {
 	io.IniFilename = nullptr;
 	io.LogFilename = nullptr;
 	
-	// �����������
-	io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;  // ����ImGui�ı�ϵͳ���
-	io.MouseDrawCursor = false;  // ��ʼ�����ƹ��
+	// Cursor configuration
+	io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;  // Prevent ImGui from changing system cursor
+	io.MouseDrawCursor = false;  // Don't draw cursor initially
 	
 	ImGui::StyleColorsDark();
 	ImGui_ImplWin32_Init(g_game_hwnd);
@@ -96,21 +97,26 @@ HRESULT __stdcall self_EndScene(IDirect3DDevice9* d3d9device) {
 	HRESULT result = d3d9device->EndScene();
 	g_EndScene_hook->modify_address();
 
-	// ֻ������ʾ�˵�ʱ����ȾImGui
+	ImGui_ImplDX9_NewFrame();
+	ImGui_ImplWin32_NewFrame();
+	ImGui::NewFrame();
+
+	// Draw ESP every frame
+	DrawESP();
+
+	// Menu
 	if (g_show_menu) {
-		ImGui_ImplDX9_NewFrame();
-		ImGui_ImplWin32_NewFrame();
-		ImGui::NewFrame();
-
-		ImGui::Begin("ESP Menu");
-		ImGui::Text("Press INSERT to toggle menu");
+		ImGui::Begin("ESP CS:GO");
+		ImGui::Text("Menu Key: INSERT");
 		ImGui::Separator();
-		ImGui::Text("ESP features coming soon...");
+		ImGui::Checkbox("Box ESP", &g_ESP.bBox);
+		ImGui::Checkbox("Bone ESP", &g_ESP.bBone);
+		ImGui::Checkbox("Snapline", &g_ESP.bSnapline);
 		ImGui::End();
-
-		ImGui::Render();
-		ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
 	}
+
+	ImGui::Render();
+	ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
 
 	return result;
 }
